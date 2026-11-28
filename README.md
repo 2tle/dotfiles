@@ -9,7 +9,7 @@ NixOS 설정을 기기별로 관리하기 위한 dotfiles 저장소입니다.
 현재 등록된 기기:
 
 - `thinkpad-t14-gen2`
-- `stringju-work` (새 PC 준비 중; 하드웨어 파일 교체 전에는 빌드 불가)
+- `stringju-work` (KVM 가상머신 호스트)
 
 ## 구조
 
@@ -132,10 +132,10 @@ RTK_DISABLED=1 pi           # 필요한 경우 변환을 일시 중지
 
 ## `stringju-work` 준비 및 적용
 
-**이 호스트는 아직 적용하면 안 됩니다.** `hosts/stringju-work/hardware-configuration.nix`는 빌드를 차단하는 자리표시자입니다. 대상 PC에서 다음을 준비하세요.
+다른 PC에 이 호스트 설정을 적용한다면 먼저 하드웨어와 네트워크 설정을 확인하세요.
 
-1. 대상 PC의 실제 하드웨어 설정을 생성/확인한 뒤 이 저장소의 `hosts/stringju-work/hardware-configuration.nix`를 **통째로 교체**합니다. 예: 대상 PC에서 `sudo nixos-generate-config --show-hardware-config > ~/dotfiles/hosts/stringju-work/hardware-configuration.nix`. 기존 설치의 `/etc/nixos/hardware-configuration.nix`가 정확하다면 복사해도 됩니다.
-2. 대상 PC의 부팅 방식에 맞춰 `hosts/stringju-work/configuration.nix`에 부트로더(예: UEFI의 systemd-boot) 설정을 추가합니다. 현재 파일에는 부트로더 설정이 없습니다. 실제 기기의 기존 `system.stateVersion`도 확인합니다(`modules/nixos/common.nix`은 26.05). 값이 다르면 공통 파일을 바꾸지 말고 호스트에서 `system.stateVersion = lib.mkForce "기존값";`으로 덮어쓰세요.
+1. `hosts/stringju-work/hardware-configuration.nix`의 디스크 UUID를 대상 PC에서 확인합니다. 다른 디스크라면 `nixos-generate-config --show-hardware-config`로 새 하드웨어 설정을 생성하거나 올바른 `/etc/nixos/hardware-configuration.nix`를 복사합니다.
+2. 이 호스트의 부트로더는 UEFI용 systemd-boot입니다. 대상 PC의 부팅 방식과 기존 `system.stateVersion`도 확인하세요(공통 기본값: 26.05).
 3. `ip -br link`로 유선 인터페이스를 확인합니다. 현재 고정 IP 프로필은 이름을 모르므로 **모든 이더넷 인터페이스에 매칭**됩니다. NIC가 둘 이상이면 `connection."interface-name" = "enp...";`를 `hosts/stringju-work/configuration.nix`의 `stringju-work-wired.connection`에 추가하세요. 같은 LAN에서 `115.145.150.233`이 이 PC에 할당됐는지도 먼저 확인하세요. 잘못된 네트워크에서 적용하면 접속이 끊길 수 있으므로 원격 접속으로 바로 `switch`하지 마세요.
 4. 배경 이미지를 `background/`에 넣고 git에 추가합니다(PNG/JPG/JPEG/BMP/WebP/SVG). 빌드 시 파일이 Nix store에 복사되므로, 이미지를 바꾸면 다시 빌드해야 합니다. 이미지들은 **파일 이름 순서로 1분마다 순환**합니다. `hyprpaper` 자체의 디렉터리·타이머 기능을 사용하므로 런타임 셸이나 `sleep` 루프는 없습니다. `contain` 모드로 화면 비율을 유지하고, 1024×1024 이미지 밖의 남는 화면은 흰색이 되도록 이 호스트의 `hyprpaper` 배경 캔버스를 패치했습니다.
 5. Bongo Cat은 로그인 시 자동 실행되어 활성 창이 있는 모니터 상단을 따라갑니다. 키 입력이 안 잡히면 `bongocat-find-devices`로 장치를 확인하고 `hosts/stringju-work/configuration.nix`의 `keyboard_name`을 수정하세요. `input` 그룹 추가 후 재로그인이 필요하며, 이 그룹은 키보드 입력 장치에 대한 접근을 허용하므로 신뢰할 수 있는 사용자에게만 부여하세요.
@@ -157,9 +157,29 @@ warp-cli status
 omp --version
 ```
 
-설정한 IPv4는 `115.145.150.233/32`, 기본 경로는 `115.145.150.1`(on-link), DNS는 `8.8.8.8`입니다. 이 네트워크는 접속 중일 때만 적용되며 Wi-Fi/VPN이나 다른 연결이 DNS·경로 우선순위를 변경할 수 있습니다. 특히 현재 `stringju` WARP 조직 정책은 WARP+DoH 모드이므로 **WARP 연결 중 실제 DNS는 Cloudflare Gateway 정책을 따르고 8.8.8.8이 아닙니다**. WARP 연결이 끊긴 기본 유선 프로필에서는 8.8.8.8을 사용합니다. 공인 IP는 다른 기기에서 동시에 쓰지 마세요.
+설정한 IPv4는 `115.145.150.233/24`, 기본 경로는 `115.145.150.1`(on-link), DNS는 `8.8.8.8`입니다. 이 네트워크는 접속 중일 때만 적용되며 Wi-Fi/VPN이나 다른 연결이 DNS·경로 우선순위를 변경할 수 있습니다. 특히 현재 `stringju` WARP 조직 정책은 WARP+DoH 모드이므로 **WARP 연결 중 실제 DNS는 Cloudflare Gateway 정책을 따르고 8.8.8.8이 아닙니다**. WARP 연결이 끊긴 기본 유선 프로필에서는 8.8.8.8을 사용합니다. 공인 IP는 다른 기기에서 동시에 쓰지 마세요.
 
 패키지는 `flake.lock`에 고정됩니다. 최신 26.05 안정판 패키지로 갱신하려면 `nix flake update` 후 빌드와 검증을 거쳐 적용하세요. 무조건 최상류 최신 Hyprland/Nix를 설치하는 방식은 아닙니다.
+
+## `stringju-work`에서 가상머신 실행
+
+`stringju-work`에만 KVM/QEMU, libvirt, virt-manager를 설치합니다. 게스트는 `default` NAT 네트워크를 사용할 수 있으며 외부에 포트를 공개하지 않습니다. UEFI 펌웨어와 가상 TPM도 사용할 수 있습니다.
+
+방화벽이 함께 갱신되므로 로컬 콘솔에서 적용하세요.
+
+```bash
+cd ~/nix/dotfiles
+sudo nixos-rebuild switch --flake .#stringju-work
+```
+
+적용 뒤 로그아웃하고 다시 로그인해 `libvirtd` 그룹 권한을 받으세요. `libvirtd` 그룹은 시스템 VM을 관리할 수 있으므로 신뢰하는 계정에만 부여합니다.
+
+```bash
+virsh -c qemu:///system net-list --all  # default가 active, autostart인지 확인
+virt-manager -c qemu:///system
+```
+
+virt-manager에서 **새 가상 머신** → **로컬 설치 미디어(ISO)**를 선택하고 설치할 OS의 ISO를 지정하세요. ISO 경로에 권한 오류가 나면 `/var/lib/libvirt/images/`에 QEMU가 읽을 수 있는 권한으로 복사한 뒤 다시 선택하세요.
 
 ## Cloudflare WARP 버전
 
@@ -172,7 +192,7 @@ omp --version
 
 ## 데스크톱 메뉴와 환경설정
 
-- 상단 **앱 메뉴** 또는 `Super+D`: 앱 검색. 앱 메뉴에서 **환경설정**을 검색해도 됩니다.
+- 상단 **앱 메뉴**와 `Super+D`는 같은 앱 목록을 엽니다. 앱 메뉴에서 **환경설정**을 검색해도 됩니다.
 - 상단 **설정** 또는 `Super+I`: 네트워크, 소리·출력 장치, 디스플레이, 외관, 한글 입력 설정 중 선택. 별도의 통합 설정 앱이 아닌 각 설정 도구로 연결됩니다.
 - 상단 네트워크·음량은 작은 단색 아이콘으로 표시하고 연결명·음량은 마우스를 올려 확인합니다. 클릭 기능은 그대로입니다. 한/영 상태는 `A`/`한`으로 표시하며 클릭하면 전환, 우클릭하면 Fcitx5 설정을 엽니다. 모양이 제각각인 앱 트레이는 상단바에서 숨깁니다(다른 앱의 트레이 메뉴도 표시되지 않음).
 - 상단 음량 아이콘 클릭: 음소거 및 0~100% 음량 선택 메뉴. 휠로 음량 변경, 우클릭으로 `pavucontrol`의 상세 사운드 설정을 엽니다. 이 메뉴는 슬라이더가 아닌 선택형 팝업입니다.

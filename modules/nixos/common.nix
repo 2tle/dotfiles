@@ -162,7 +162,7 @@ in
     bind = SUPER, Return, exec, kitty
     bind = SUPER, E, exec, kitty -e mc
     bind = SUPER, Q, killactive,
-    bind = SUPER, D, exec, wofi --show drun --style /etc/xdg/wofi/style.css
+    bind = SUPER, D, exec, /etc/xdg/wofi/app-menu
     bind = SUPER, I, exec, desktop-settings
     # Hide the active window; press again to toggle the hidden-window overlay.
     bind = SUPER, M, exec, ${desktopMinimize}
@@ -234,6 +234,12 @@ in
     gtk-cursor-theme-name=CozyPaws-XCursor
     gtk-cursor-theme-size=32
     gtk-font-name=Pretendard JP 11
+  '';
+
+  # Launch from Hyprland for both Super+D and the Waybar button. The Waybar
+  # service doesn't share Hyprland's PATH or XDG desktop entry search paths.
+  environment.etc."xdg/wofi/app-menu".source = pkgs.writeShellScript "desktop-app-menu" ''
+    exec ${pkgs.wofi}/bin/wofi --show drun --style /etc/xdg/wofi/style.css
   '';
 
   # A consistent launcher style for the app search, settings and volume menus.

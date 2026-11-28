@@ -35,25 +35,30 @@ in
 
   networking.nftables = {
     enable = true;
-    ruleset = ''
-      # Conntrack runs before priority -10. Never drop replies to connections
-      # initiated by this machine through its public address.
-      table ip public-ingress {
-        chain input {
-          type filter hook input priority -10; policy accept;
-          iifname != "lo" ip daddr 115.145.150.233 ct state != { established, related } drop
-        }
-      }
-
-      # Only forwarded WARP client traffic needs NAT; locally initiated traffic
-      # already leaves via the wired interface with its public source address.
-      table ip warp-forward {
-        chain postrouting {
-          type nat hook postrouting priority srcnat; policy accept;
-          iifname "CloudflareWARP" oifname "enp2s0" masquerade
-        }
-      }
-    '';
+    # Reload only NixOS-managed tables so libvirt's NAT rules survive.
+    tables = {
+      public-ingress = {
+        family = "ip";
+        content = ''
+          # Conntrack runs before priority -10. Keep replies to connections
+          # initiated by this machine through its public address.
+          chain input {
+            type filter hook input priority -10; policy accept;
+            iifname != "lo" ip daddr 115.145.150.233 ct state != { established, related } drop
+          }
+        '';
+      };
+      warp-forward = {
+        family = "ip";
+        content = ''
+          # Only forwarded WARP traffic needs this masquerade rule.
+          chain postrouting {
+            type nat hook postrouting priority srcnat; policy accept;
+            iifname "CloudflareWARP" oifname "enp2s0" masquerade
+          }
+        '';
+      };
+    };
   };
 
   # WARP is the only trusted ingress interface. The public-ingress chain above
@@ -65,7 +70,31 @@ in
     allowPing = false;
     allowedTCPPorts = [ ];
     allowedUDPPorts = [ ];
+    # Allow only libvirt DNS and DHCP on the private guest bridge.
+    interfaces.virbr0 = {
+      allowedTCPPorts = [ 53 ];
+      allowedUDPPorts = [ 53 67 ];
+    };
   };
+
+  # Local KVM guests managed through the system libvirt connection.
+  programs.virt-manager.enable = true;
+  virtualisation.libvirtd = {
+    enable = true;
+    sshProxy = false;
+    qemu = {
+      package = pkgs.qemu_kvm;
+      runAsRoot = false;
+      swtpm.enable = true;
+    };
+  };
+  systemd.services.libvirtd.after = [ "nftables.service" ];
+  # NixOS copies the packaged default NAT network before this runs.
+  systemd.services.libvirtd-config.postStart = ''
+    networks=/var/lib/libvirt/qemu/networks
+    mkdir -p "$networks/autostart"
+    ln -sfnT ../default.xml "$networks/autostart/default.xml"
+  '';
 
   # SSH is reachable only through the trusted Cloudflare WARP interface above.
   services.openssh = {
@@ -158,7 +187,7 @@ in
       "custom/appmenu": {
         "format": "앱 메뉴",
         "tooltip": "앱 목록 열기",
-        "on-click": "${pkgs.wofi}/bin/wofi --show drun --style /etc/xdg/wofi/style.css"
+        "on-click": "${config.programs.hyprland.package}/bin/hyprctl dispatch exec /etc/xdg/wofi/app-menu"
       },
       "hyprland/workspaces": {
         "disable-scroll": true,
@@ -388,7 +417,7 @@ in
       RestartSec = 2;
     };
   };
-  users.users.stringju.extraGroups = [ "input" ];
+  users.users.stringju.extraGroups = [ "input" "libvirtd" ];
 
   # Installs warp-cli and keeps the WARP daemon available at boot. Device
   # registration is intentionally local state under /var/lib/cloudflare-warp.

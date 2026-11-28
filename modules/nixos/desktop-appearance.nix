@@ -53,7 +53,7 @@ in
       "custom/appmenu": {
         "format": " ",
         "tooltip": "앱 목록 열기",
-        "on-click": "${pkgs.wofi}/bin/wofi --show drun --style /etc/xdg/wofi/style.css"
+        "on-click": "${config.programs.hyprland.package}/bin/hyprctl dispatch exec /etc/xdg/wofi/app-menu"
       },
       "hyprland/workspaces": {
         "disable-scroll": true,
@@ -219,8 +219,7 @@ in
   '';
   systemd.user.services.waybar = {
     description = "Waybar top panel";
-    # Wofi inherits this service's PATH, not Hyprland's login environment.
-    # Use the live system profile so newly installed apps are discoverable.
+    # Keep system commands available to the panel and its modules.
     path = [ "/run/current-system/sw" ];
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
