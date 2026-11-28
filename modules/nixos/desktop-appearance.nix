@@ -219,6 +219,12 @@ in
   '';
   systemd.user.services.waybar = {
     description = "Waybar top panel";
+    # /etc symlink updates alone do not change the unit: restart the panel
+    # on switch so it cannot retain an outdated app-menu click command.
+    restartTriggers = [
+      config.environment.etc."xdg/waybar/config".source
+      config.environment.etc."xdg/waybar/style.css".source
+    ];
     # Keep system commands available to the panel and its modules.
     path = [ "/run/current-system/sw" ];
     wantedBy = [ "graphical-session.target" ];

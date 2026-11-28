@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   # hyprpaper's contain mode uses an opaque black canvas by default. Patch only
@@ -141,6 +141,24 @@ in
         echo "Orca: Cloudflare WARP address unavailable" >&2
         exit 1
       '';
+    };
+  };
+
+  # This desktop keyboard uses Right Alt as the Korean/English toggle.
+  environment.etc."xdg/hypr/hyprland.conf".text = lib.mkAfter ''
+    input {
+      kb_options = korean:ralt_hangul
+    }
+  '';
+
+  i18n.inputMethod.fcitx5.settings.globalOptions = {
+    "Hotkey/TriggerKeys" = {
+      "0" = "Control+space";
+      "1" = "Hangul";
+    };
+    Behavior = {
+      OverrideXkbOption = "True";
+      CustomXkbOption = "korean:ralt_hangul";
     };
   };
 
@@ -332,6 +350,12 @@ in
   '';
   systemd.user.services.waybar = {
     description = "Waybar top panel";
+    # /etc symlink updates alone do not change the unit: restart the panel
+    # on switch so it cannot retain an outdated app-menu click command.
+    restartTriggers = [
+      config.environment.etc."xdg/waybar/config".source
+      config.environment.etc."xdg/waybar/style.css".source
+    ];
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];

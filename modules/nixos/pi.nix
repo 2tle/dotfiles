@@ -33,7 +33,9 @@ let
   # their argv intact.
   pi = pkgs.writeShellApplication {
     name = "pi";
-    runtimeInputs = [ pkgs.nodejs pkgs.pnpm ];
+    # pnpm resolves `sh` from PATH for dependency lifecycle scripts, including
+    # when this wrapper is launched by the Pi installation systemd unit.
+    runtimeInputs = [ pkgs.bash pkgs.nodejs pkgs.pnpm ];
     text = ''
       exec pnpx --allow-build=@google/genai --allow-build=protobufjs --allow-build=esbuild @earendil-works/pi-coding-agent@latest "$@"
     '';
@@ -74,8 +76,9 @@ in
     after = [ "network-online.target" ];
     environment.HOME = "/home/${username}";
     # @plannotator/webtui pulls in node-pty, which runs node-gyp on Linux.
-    # The service does not inherit the interactive shell's PATH.
-    path = [ pkgs.nodejs pkgs.pnpm pkgs.python3 pkgs.gcc pkgs.gnumake ];
+    # The service does not inherit the interactive shell's PATH. npm/pnpm
+    # lifecycle scripts also need `sh`, including native addon builds.
+    path = [ pkgs.bash pkgs.nodejs pkgs.pnpm pkgs.python3 pkgs.gcc pkgs.gnumake ];
     serviceConfig = {
       Type = "oneshot";
       User = username;
