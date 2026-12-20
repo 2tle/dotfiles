@@ -5,6 +5,7 @@ import struct
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "modules/nixos/bongocat-follow-focus.nix"
@@ -16,6 +17,40 @@ tree.body = [node for node in tree.body if isinstance(
 )]
 module = {}
 exec(compile(tree, str(SOURCE), "exec"), module)
+
+
+class MenuBarPlacementTests(unittest.TestCase):
+    def target(self, monitors, window):
+        responses = {"monitors": monitors, "activewindow": window}
+        with patch.dict(module, hypr_json=responses.get):
+            return module["pick_target"]()
+
+    def test_tracks_window_between_menu_groups(self):
+        monitors = [{"id": 0, "name": "DP-1", "x": 0, "width": 1920}]
+        for x, expected in [(0, -480), (760, -100), (860, 0), (1720, 480)]:
+            window = {"monitor": 0, "at": [x, 0], "size": [200, 600]}
+            self.assertEqual(self.target(monitors, window), ("DP-1", 1920, expected))
+
+    def test_resize_restarts_overlay_even_when_offset_stays_zero(self):
+        monitor = {"id": 0, "name": "DP-1", "width": 1440}
+        with patch.dict(module, hypr_json={"activewindow": {}, "monitors": [monitor]}.get,
+                        keyboard_devices=lambda: []):
+            before, config = module["render_config"]()
+            monitor["width"] = 1024
+            after, resized = module["render_config"]()
+            self.assertNotEqual(before, after)
+            self.assertEqual(config, resized)
+
+    def test_scaled_rotated_monitor_and_empty_desktop(self):
+        monitors = [
+            {"id": 0, "name": "eDP-1", "x": 0, "width": 1920, "focused": True},
+            {"id": 1, "name": "DP-1", "x": -1280, "width": 2560, "height": 1920,
+             "scale": 1.5, "transform": 1},
+        ]
+        window = {"monitor": 1, "at": [-840, 0], "size": [400, 800]}
+        self.assertEqual(self.target(monitors, window), ("DP-1", 1280, 0))
+        self.assertEqual(self.target(monitors, {}), ("eDP-1", 1920, 0))
+        self.assertEqual(self.target([], {}), ("", 0, 0))
 
 
 class KeyboardDetectionTests(unittest.TestCase):
@@ -68,9 +103,7 @@ class KeyboardDetectionTests(unittest.TestCase):
         self.assertEqual(self.detect(), [])
 
     def test_render_uses_paths_without_name_filter(self):
-        module["pick_target"] = lambda: ("eDP-1", 0)
-        original = module["keyboard_devices"]
-        try:
+        with patch.dict(module, pick_target=lambda: ("eDP-1", 1920, 0)):
             module["keyboard_devices"] = lambda: ["/dev/input/event7", "/dev/input/event42"]
             _, config = module["render_config"]()
             self.assertIn("keyboard_device=/dev/input/event7\n", config)
@@ -79,8 +112,6 @@ class KeyboardDetectionTests(unittest.TestCase):
             module["keyboard_devices"] = lambda: []
             _, config = module["render_config"]()
             self.assertIn("keyboard_device=/dev/input/bongocat-no-keyboards", config)
-        finally:
-            module["keyboard_devices"] = original
 
 
 if __name__ == "__main__":

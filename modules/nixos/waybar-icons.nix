@@ -1,31 +1,39 @@
 # Small monochrome SVGs for Waybar's GTK CSS backgrounds.
 { config, lib, pkgs, ... }:
 {
-  environment.etc = (lib.mapAttrs' (name: shapes: {
-    name = "xdg/waybar/icons/${name}.svg";
-    value.text = ''
-      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#202b3a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        ${shapes}
-      </svg>
+  environment.etc = (lib.mapAttrs' (name: shapes:
+    let size = if name == "apple" then "18" else "20";
+    in {
+      name = "xdg/waybar/icons/${name}.svg";
+      value.text = ''
+        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#161616" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          ${shapes}
+        </svg>
+      '';
+    }) {
+    apple = ''
+      <path fill="#161616" stroke="none" d="M12.2 6.1c-.2-1.2.4-2.6 1.2-3.5C14.2 1.7 15.7 1 17 1c.1 1.3-.4 2.6-1.3 3.6-.8.9-2.1 1.6-3.5 1.5ZM20.9 16.6c-.5 1.3-1 2.4-1.9 3.6-1 1.5-2 2.8-3.6 2.8-1.3 0-2.1-.9-3.8-.9-1.6 0-2.5.9-3.8.9-1.5 0-2.6-1.4-3.6-2.9C1.5 16.2 1 10.4 3.9 7.8 5 6.7 6.4 6.2 7.8 6.2c1.6 0 3.1 1 4 1 1 0 2.8-1.2 4.7-1.1 1.8.1 3.2.8 4.2 2.2-3.8 2.3-3.5 6.5.2 8.3Z"/>
     '';
-  }) {
-    appmenu = ''<rect x="3.5" y="3.5" width="6" height="6" rx="1.5"/><rect x="14.5" y="3.5" width="6" height="6" rx="1.5"/><rect x="3.5" y="14.5" width="6" height="6" rx="1.5"/><rect x="14.5" y="14.5" width="6" height="6" rx="1.5"/>'';
-    settings = ''<path d="M10 3h4l.5 2 1.7.7 1.8-1 2.3 2.3-1 1.8.7 1.7 2 .5v3.2l-2 .5-.7 1.7 1 1.8-2.3 2.3-1.8-1-1.7.7-.5 2h-4l-.5-2-1.7-.7-1.8 1-2.3-2.3 1-1.8-.7-1.7-2-.5V11l2-.5.7-1.7-1-1.8 2.3-2.3 1.8 1 1.7-.7z"/><circle cx="12" cy="12.6" r="2.5"/>'';
-    cpu = ''<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><rect x="10" y="10" width="4" height="4" rx="0.6" fill="#202b3a" stroke="none"/>'';
-    memory = ''<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V5m4 2V5m4 2V5m4 2V5M7 17v2m4-2v2m4-2v2m4-2v2M7 12h2m3 0h2m3 0h1"/>'';
-    wifi = ''<path d="M2.5 9a15 15 0 0 1 19 0M5.7 12.7a10 10 0 0 1 12.6 0M8.9 16.3a5 5 0 0 1 6.2 0"/><circle cx="12" cy="19.5" r="1" fill="#202b3a" stroke="none"/>'';
-    ethernet = ''<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v5h8V4M12 9v5m-5 0h10m-10 0v3m10-3v3"/>'';
-    offline = ''<path d="M3 9a15 15 0 0 1 17.5-1M6.4 12.5a10 10 0 0 1 6-1.6m2.2 1.1a10 10 0 0 1 3 1.5M9.5 16.3a5 5 0 0 1 4.5-.7M3 3l18 18"/>'';
-    volume = ''<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a5 5 0 0 1 0 6M18.5 6a9 9 0 0 1 0 12"/>'';
-    muted = ''<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9l5 6m0-6-5 6"/>'';
+    spotlight = ''<circle cx="10" cy="10" r="6.5" stroke-width="2.4"/><path d="m15 15 5.3 5.3" stroke-width="2.8"/>'';
+    control = ''
+      <rect x="3" y="3.5" width="18" height="6.5" rx="3.25" stroke-width="1.9"/>
+      <circle cx="16.7" cy="6.75" r="1.9" fill="#161616" stroke="none"/>
+      <path fill="#161616" stroke="none" fill-rule="evenodd" d="M6.2 13h11.6a4.25 4.25 0 0 1 0 8.5H6.2a4.25 4.25 0 0 1 0-8.5ZM6.6 14.9a2.35 2.35 0 1 0 0 4.7 2.35 2.35 0 1 0 0-4.7Z"/>
+    '';
+    input = ''<rect x="2" y="2.5" width="20" height="19" rx="4" fill="#161616" stroke="none"/>'';
+    wifi = ''<path fill="#161616" stroke="none" d="M1 8.2a16.6 16.6 0 0 1 22 0l-2.2 2.5a13.3 13.3 0 0 0-17.6 0Zm4 4.5a10.6 10.6 0 0 1 14 0l-2.2 2.5a7.3 7.3 0 0 0-9.6 0Zm4 4.6a4.6 4.6 0 0 1 6 0L12 21Z"/>'';
+    ethernet = ''<path d="m7 6-5 6 5 6m10-12 5 6-5 6"/><circle cx="12" cy="12" r="2.2" fill="#161616" stroke="none"/>'';
+    offline = ''<path d="M2 8q1-.9 2.4-1.5M9 4.6Q16 3.3 22 8M6 12.5q1.3-1 2.8-1.4M15 11q1.6.4 3 1.5M10 17a3.2 3.2 0 0 1 4 0M3 3l18 18"/>'';
+    volume = ''<path d="M2 9h4l5-4v14l-5-4H2Z" fill="#161616" stroke-width="1.5"/><path d="M14.5 9a4.6 4.6 0 0 1 0 6M17 6a8.8 8.8 0 0 1 0 12M19.7 3.6a12.6 12.6 0 0 1 0 16.8" stroke-width="1.75"/>'';
+    muted = ''<path d="M2 9h4l5-4v14l-5-4H2Z" fill="#161616" stroke-width="1.5"/><path d="m15.5 9 6 6m0-6-6 6"/>'';
   }) // {
-    # Replace Fcitx's inconsistent tray icon with a small, live EN/KO label.
+    # Replace Fcitx's inconsistent tray icon with a compact input source indicator.
     "xdg/waybar/ime-status".source = pkgs.writeShellScript "waybar-ime-status" ''
       remote=${config.i18n.inputMethod.package}/bin/fcitx5-remote
       if ! "$remote" --check >/dev/null 2>&1; then
         printf '{"text":"–","tooltip":"입력기 연결 안 됨","class":"offline"}\n'
       elif [ "$("$remote" -n 2>/dev/null)" = hangul ]; then
-        printf '{"text":"K","tooltip":"한글 입력 · 클릭하여 영어로 전환","class":"korean"}\n'
+        printf '{"text":"한","tooltip":"한글 입력 · 클릭하여 영어로 전환","class":"korean"}\n'
       else
         printf '{"text":"A","tooltip":"영문 입력 · 클릭하여 한글로 전환","class":"english"}\n'
       fi

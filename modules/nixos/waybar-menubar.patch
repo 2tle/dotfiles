@@ -1,0 +1,23 @@
+--- a/src/ALabel.cpp
++++ b/src/ALabel.cpp
+@@ -156,2 +156,7 @@
+       submenus_ = std::map<std::string, GtkMenuItem*>();
+       menuActionsMap_ = std::map<std::string, std::string>();
++      // Drop the active highlight when the menu closes, including Escape.
++      g_signal_connect_object(menu_, "hide", G_CALLBACK(+[](GtkWidget*, GtkWidget* box) {
++        gtk_widget_unset_state_flags(box, GTK_STATE_FLAG_CHECKED);
++      }), event_box_.gobj(), G_CONNECT_DEFAULT);
++
+--- a/src/AModule.cpp
++++ b/src/AModule.cpp
+@@ -234,3 +234,9 @@
+       // Popup the menu
+       gtk_widget_show_all(GTK_WIDGET(menu_));
+-      gtk_menu_popup_at_pointer(GTK_MENU(menu_), reinterpret_cast<GdkEvent*>(e));
++      // The event box has its own GdkWindow. Use its local origin so GTK
++      // doesn't add the module's horizontal offset a second time on Wayland.
++      GdkRectangle anchor{0, 0, event_box_.get_allocated_width(), event_box_.get_allocated_height()};
++      gtk_widget_set_state_flags(GTK_WIDGET(event_box_.gobj()), GTK_STATE_FLAG_CHECKED, FALSE);
++      gtk_menu_popup_at_rect(GTK_MENU(menu_), e->window, &anchor,
++                             GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST,
++                             reinterpret_cast<GdkEvent*>(e));

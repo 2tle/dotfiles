@@ -115,7 +115,6 @@ def cpu_module():
         + bar(percent) + "\n\n"
         + "<span font_family='monospace'>" + rows(totals, "%") + "</span>\n\n"
         + "평균 부하 (1분, 5분, 15분)  " + "  ".join(f"{value:.2f}" for value in os.getloadavg())
-        + "\n클릭하면 전체 프로세스를 CPU 사용률 순으로 엽니다"
     )
     return {"text": f"{percent:.0f}%", "tooltip": tooltip}
 
@@ -138,12 +137,17 @@ def memory_module():
         + bar(percent) + "\n\n"
         + "<span font_family='monospace'>" + rows(totals, " GiB") + "</span>\n\n"
         + f"스왑  {swap_used / 1024**3:.1f} / {info['SwapTotal'] / 1024**3:.1f} GiB"
-        + "\n프로세스별 사용량에는 공유 메모리가 포함됩니다\n클릭하면 전체 프로세스를 메모리 사용량 순으로 엽니다"
+        + "\n프로세스별 사용량에는 공유 메모리가 포함됩니다"
     )
     return {"text": f"{used / 1024**3:.1f} GiB", "tooltip": tooltip}
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in {"cpu", "memory"}:
-        sys.exit("usage: waybar-top-usage {cpu|memory}")
-    print(json.dumps(cpu_module() if sys.argv[1] == "cpu" else memory_module(), ensure_ascii=False))
+    if len(sys.argv) != 2 or sys.argv[1] not in {"cpu", "memory", "summary"}:
+        sys.exit("usage: waybar-top-usage {cpu|memory|summary}")
+    if sys.argv[1] == "summary":
+        tooltip = cpu_module()["tooltip"] + "\n\n" + memory_module()["tooltip"]
+        result = {"text": " ", "tooltip": tooltip}
+    else:
+        result = cpu_module() if sys.argv[1] == "cpu" else memory_module()
+    print(json.dumps(result, ensure_ascii=False))

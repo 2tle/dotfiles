@@ -1,0 +1,87 @@
+configuration {
+    modes: "drun";
+    show-icons: true;
+    icon-theme: "Papirus";
+    drun-display-format: "{name}";
+    drun { fallback-icon: "applications-other"; }
+
+    hover-select: true;
+    me-select-entry: "";
+    me-accept-entry: "MousePrimary";
+    kb-move-char-back: "Control+b";
+    kb-move-char-forward: "Control+f";
+    kb-row-left: "Left,Control+Page_Up";
+    kb-row-right: "Right,Control+Page_Down";
+}
+
+* {
+    font: "Pretendard JP Medium 11";
+    background-color: transparent;
+    text-color: #152335;
+    spacing: 0;
+}
+
+window {
+    fullscreen: true;
+    background-color: #edf3fbd9;
+    padding: 9% 8% 5%;
+}
+
+mainbox {
+    children: [ inputbar, listview ];
+    spacing: 6%;
+}
+
+inputbar {
+    margin: 0 calc(42% - 160px max 0px);
+    padding: 10px 16px;
+    background-color: #ffffffbd;
+    border: 1px;
+    border-color: #ffffffed;
+    border-radius: 24px;
+    children: [ icon-search, entry ];
+    spacing: 9px;
+}
+
+icon-search {
+    filename: "/etc/xdg/waybar/icons/spotlight.svg";
+    size: 18px;
+    vertical-align: 0.5;
+    expand: false;
+}
+
+entry {
+    placeholder: "앱 검색";
+    placeholder-color: #526175;
+    cursor-color: #075db7;
+    vertical-align: 0.5;
+}
+
+listview {
+    fixed-columns: true;
+    flow: horizontal;
+    spacing: 1.2%;
+}
+
+element {
+    orientation: vertical;
+    children: [ element-icon, element-text ];
+    padding: 14px 4px;
+    spacing: 9px;
+    border-radius: 22px;
+    cursor: pointer;
+}
+
+element selected {
+    background-color: #ffffffaa;
+}
+
+element-icon {
+    size: calc(10% min 104px);
+    horizontal-align: 0.5;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    highlight: bold #075db7;
+}

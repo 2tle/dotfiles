@@ -28,9 +28,16 @@ let
   launchers = {
     Return = "kitty";
     E = "kitty -e mc";
-    D = "/etc/xdg/wofi/app-menu";
+    D = "/etc/xdg/rofi/launchpad";
     I = "desktop-settings";
   };
+  # Rofi adds its own share directory to XDG_DATA_DIRS. Don't list its
+  # private helper entries, which refer to binaries outside the user's PATH.
+  launchpadRofi = pkgs.rofi.overrideAttrs (old: {
+    buildCommand = old.buildCommand + ''
+      rm "$out/share/applications/rofi.desktop" "$out/share/applications/rofi-theme-selector.desktop"
+    '';
+  });
   cozyPawsCursors = pkgs.runCommand "cozypaws-cursors" { nativeBuildInputs = [ pkgs.unzip ]; } ''
     unzip -q ${../../resources/CozyPaws-Hyprland-Full-PureSVG.zip} -d unpacked
     mkdir -p $out/share/icons
@@ -50,7 +57,17 @@ let
       '키보드 및 한글 입력') exec ${config.i18n.inputMethod.package}/bin/fcitx5-configtool ;;
     esac
   '';
-  desktopMinimize = pkgs.writeScript "desktop-minimize" ''
+  minimizeLua = ''
+    local hidden = hl.get_workspace("special:minimized")
+    if hidden and hidden.windows > 0 then
+      hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
+    else
+      hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
+    end
+  '';
+  desktopMinimize = if useLua then pkgs.writeShellScript "desktop-minimize" ''
+    exec ${config.programs.hyprland.package}/bin/hyprctl eval ${lib.escapeShellArg minimizeLua}
+  '' else pkgs.writeScript "desktop-minimize" ''
     #!${pkgs.python3}/bin/python3
     import json
     import subprocess
@@ -169,7 +186,7 @@ in
     };
   };
 
-  # Process usage for Waybar.
+  environment.etc."xdg/waybar/minimize".source = desktopMinimize;
   environment.etc."xdg/waybar/top-usage".source = waybarTopUsage;
 
   environment.etc."xdg/hypr/hyprland.${if useLua then "lua" else "conf"}".text =
@@ -179,7 +196,7 @@ in
         hyprSettings)}
       ${lib.concatStringsSep "\n" (lib.mapAttrsToList
         (key: cmd: "bind = SUPER, ${key}, exec, ${cmd}") launchers)}
-      layerrule = blur on, ignore_alpha 0.20, match:namespace ^(waybar|wofi)$
+      layerrule = blur on, ignore_alpha 0.20, match:namespace ^(waybar|wofi|rofi)$
       bind = SUPER, Q, killactive,
       bind = SUPER, M, exec, ${desktopMinimize}
       exec-once = hyprctl setcursor CozyPaws 32
@@ -188,7 +205,7 @@ in
         (key: value: lib.nameValuePair (lib.replaceStrings [ ":" ] [ "." ] key) value)
         hyprSettings)})
       hl.layer_rule({
-        match = { namespace = "^(waybar|wofi)$" },
+        match = { namespace = "^(waybar|wofi|rofi)$" },
         blur = true, ignore_alpha = 0.20,
       })
       for key, cmd in pairs(${lib.generators.toLua {} launchers}) do
@@ -196,12 +213,7 @@ in
       end
       hl.bind("SUPER + Q", hl.dsp.window.close())
       hl.bind("SUPER + M", function()
-        local hidden = hl.get_workspace("special:minimized")
-        if hidden and hidden.windows > 0 then
-          hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
-        else
-          hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
-        end
+        ${minimizeLua}
       end)
       hl.on("hyprland.start", function() hl.exec_cmd("hyprctl setcursor CozyPaws 32") end)
     '';
@@ -274,11 +286,19 @@ in
 
   # Launch from Hyprland for both Super+D and the Waybar button. The Waybar
   # service doesn't share Hyprland's PATH or XDG desktop entry search paths.
-  environment.etc."xdg/wofi/app-menu".source = pkgs.writeShellScript "desktop-app-menu" ''
-    exec ${pkgs.wofi}/bin/wofi --show drun --style /etc/xdg/wofi/style.css
+  environment.etc."xdg/rofi/launchpad".source = pkgs.writeShellScript "desktop-launchpad" ''
+    # Rofi evaluates media queries before Wayland configures the surface.
+    # Use the focused output's logical width, including rotation and scaling.
+    columns="$(${config.programs.hyprland.package}/bin/hyprctl -j monitors | ${pkgs.jq}/bin/jq -r '
+      .[] | select(.focused) |
+      (if .transform % 2 == 1 then .height else .width end) / .scale |
+      [7, ([3, (. / 210 | floor)] | max)] | min
+    ')"
+    exec ${launchpadRofi}/bin/rofi -no-config -show drun -terminal ${pkgs.kitty}/bin/kitty \
+      -theme ${./launchpad.rasi} -theme-str "listview { columns: ''${columns:-6}; }"
   '';
 
-  # One material per control group. Child controls only use state fills.
+  # Shared typography and the Wofi menu surface.
   environment.etc."xdg/stringju/controls.css".text = ''
     @define-color ink #152335;
     @define-color secondary #33475b;
@@ -287,7 +307,7 @@ in
     @define-color selected rgba(30, 117, 224, 0.17);
 
     * { font-family: "Pretendard JP", "Noto Sans CJK KR", sans-serif; }
-    window#waybar .modules-left, window#waybar .modules-right, #outer-box {
+    #outer-box {
       color: @ink;
       background-color: rgba(244, 248, 253, 0.74);
       background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.02));
@@ -298,7 +318,7 @@ in
     }
   '';
 
-  # App search, settings and volume use the same menu and focus treatment.
+  # Settings and volume keep the compact Wofi menu.
   environment.etc."xdg/wofi/style.css".text = ''
     @import url("file:///etc/xdg/stringju/controls.css");
     * { font-size: 14px; }
@@ -410,7 +430,7 @@ in
 
     # Basic Hyprland desktop utilities
     kitty
-    waybar
+    papirus-icon-theme
     wofi
     desktopSettings
     desktopVolume

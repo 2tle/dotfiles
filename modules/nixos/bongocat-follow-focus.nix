@@ -16,7 +16,7 @@ pkgs.writeScript "bongocat-follow-focus" ''
   BONGOCAT = "${bongocatPackage}/bin/bongocat"
   CONFIG = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "bongocat-follow-focus.conf")
   last_config = None
-  last_monitor = None
+  last_output = None
   child = None
 
   def hypr_socket(name):
@@ -42,27 +42,20 @@ pkgs.writeScript "bongocat-follow-focus" ''
       window = hypr_json("activewindow") or {}
       monitors = hypr_json("monitors") or []
       if not monitors:
-          return "", 0
+          return "", 0, 0
 
-      center_x = None
-      center_y = None
+      focused = next((m for m in monitors if m.get("focused")), monitors[0])
+      monitor = next((m for m in monitors if m["id"] == window.get("monitor")), focused)
+      # Hyprland window coordinates and Bongo Cat offsets use logical pixels.
+      axis = "height" if monitor.get("transform", 0) % 2 else "width"
+      width = monitor[axis] / monitor.get("scale", 1)
+      x_offset = 0
       if window.get("mapped", True) and window.get("at") and window.get("size"):
           center_x = window["at"][0] + window["size"][0] / 2
-          center_y = window["at"][1] + window["size"][1] / 2
-
-      monitor = None
-      if center_x is not None:
-          for mon in monitors:
-              if (mon["x"] <= center_x < mon["x"] + mon["width"] and
-                      mon["y"] <= center_y < mon["y"] + mon["height"]):
-                  monitor = mon
-                  break
-      if monitor is None:
-          monitor = next((mon for mon in monitors if mon.get("focused")), monitors[0])
-          center_x = monitor["x"] + monitor["width"] / 2
-
-      x_offset = round(center_x - (monitor["x"] + monitor["width"] / 2))
-      return monitor.get("name", ""), x_offset
+          # Keep both paws clear of the app menus and status icons.
+          travel = max(0, width / 2 - 480)
+          x_offset = round(max(-travel, min(travel, center_x - monitor["x"] - width / 2)))
+      return monitor.get("name", ""), width, x_offset
 
   def keyboard_devices(sysfs="/sys/class/input", dev_root="/dev/input"):
       # Linux key codes below BTN_MISC (0x100) are keys, not mouse/gamepad
@@ -84,7 +77,7 @@ pkgs.writeScript "bongocat-follow-focus" ''
       return devices
 
   def render_config():
-      monitor, x_offset = pick_target()
+      monitor, width, x_offset = pick_target()
       devices = keyboard_devices()
       device_config = "\n".join(f"keyboard_device={device}" for device in devices)
       # Suppress upstream's fallback to a fixed event node when unplugged.
@@ -93,13 +86,13 @@ pkgs.writeScript "bongocat-follow-focus" ''
       text = f"""# Auto-generated. Follow the focused Hyprland window.
   cat_x_offset={x_offset}
   cat_y_offset=0
-  cat_height=80
+  cat_height=48
   cat_align=center
   mirror_x=0
   mirror_y=0
   enable_antialiasing=1
   overlay_position=top
-  overlay_height=60
+  overlay_height=36
   overlay_opacity=0
   layer=overlay
   idle_frame=0
@@ -117,7 +110,9 @@ pkgs.writeScript "bongocat-follow-focus" ''
   {device_config}
   hotplug_scan_interval=1
   """
-      return monitor, text
+      # An idle overlay may keep its last frame at the old screen center after a resize.
+      output = (monitor, width) if monitor else None
+      return output, text
 
   def stop_child():
       global child
@@ -136,9 +131,9 @@ pkgs.writeScript "bongocat-follow-focus" ''
       child = None
 
   def write_config_and_maybe_restart(force_restart=False):
-      global last_config, last_monitor, child
+      global last_config, last_output, child
       try:
-          monitor, text = render_config()
+          output, text = render_config()
       except Exception as exc:
           print(f"bongocat-follow-focus: {exc}", file=sys.stderr)
           return
@@ -148,11 +143,11 @@ pkgs.writeScript "bongocat-follow-focus" ''
               f.write(text)
           os.replace(tmp, CONFIG)
           last_config = text
-      if force_restart or child is None or child.poll() is not None or monitor != last_monitor:
+      if force_restart or child is None or child.poll() is not None or output != last_output:
           stop_child()
-          if monitor:
+          if output:
               child = subprocess.Popen([BONGOCAT, "--watch-config", "--config", CONFIG], start_new_session=True)
-          last_monitor = monitor
+          last_output = output
 
   def shutdown(signum, frame):
       stop_child()
