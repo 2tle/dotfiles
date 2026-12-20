@@ -2,11 +2,9 @@
 
 let
   hyprland = config.programs.hyprland.package;
-  lua = lib.versionAtLeast hyprland.version "0.57";
   ctl = "${hyprland}/bin/hyprctl";
-  dispatch = modern: legacy:
-    "${ctl} dispatch " + (if lua then lib.escapeShellArg "hl.dsp.${modern}" else legacy);
-  launch = cmd: dispatch "exec_cmd(${builtins.toJSON cmd})" "exec ${lib.escapeShellArg cmd}";
+  dispatch = action: "${ctl} dispatch ${lib.escapeShellArg "hl.dsp.${action}"}";
+  launch = cmd: dispatch "exec_cmd(${builtins.toJSON cmd})";
   apps = launch "/etc/xdg/rofi/launchpad";
   settings = "/run/current-system/sw/bin/desktop-settings";
   terminal = "${pkgs.kitty}/bin/kitty";
@@ -14,7 +12,7 @@ let
   network = "${pkgs.networkmanagerapplet}/bin/nm-connection-editor";
   sound = "${pkgs.pavucontrol}/bin/pavucontrol";
   display = "${pkgs.wdisplays}/bin/wdisplays";
-  close = dispatch "window.close()" "killactive";
+  close = dispatch "window.close()";
   minimize = "/etc/xdg/waybar/minimize";
   confirmPower = label: action: ''
     ${pkgs.zenity}/bin/zenity --question --default-cancel --title="${label}" \
@@ -24,8 +22,7 @@ let
 
   # Ctrl+C interrupts a shell. Use terminal bindings for clipboard operations.
   shortcut = mods: key: dispatch
-    ''send_shortcut({ mods = "${mods}", key = "${key}" })''
-    "sendshortcut ${lib.escapeShellArg "${mods},${key},activewindow"}";
+    ''send_shortcut({ mods = "${mods}", key = "${key}" })'';
   clipboard = key: ''
     case "$(${ctl} -j activewindow | ${pkgs.jq}/bin/jq -r '.class // empty')" in
       "") exit 0 ;;
@@ -108,8 +105,8 @@ in
     (item "입력 소스 설정…" "${config.i18n.inputMethod.package}/bin/fcitx5-configtool")
   ];
   "custom/view" = menu "view" "보기" [
-    (item "윈도우 확대/축소" (dispatch ''window.fullscreen({ mode = "maximized" })'' "fullscreen 1"))
-    (item "플로팅 전환" (dispatch "window.float()" "togglefloating"))
+    (item "윈도우 확대/축소" (dispatch ''window.fullscreen({ mode = "maximized" })''))
+    (item "플로팅 전환" (dispatch "window.float()"))
     null
     (item "디스플레이 설정…" display)
     (item "외관 설정…" "${pkgs.nwg-look}/bin/nwg-look")
@@ -118,11 +115,11 @@ in
     (item "홈" files)
     (item "응용 프로그램" apps)
     null
-  ] ++ map (i: item "작업 공간 ${i}" (dispatch ''focus({ workspace = "${i}" })'' "workspace ${i}"))
+  ] ++ map (i: item "작업 공간 ${i}" (dispatch ''focus({ workspace = "${i}" })''))
     [ "1" "2" "3" "4" "5" ]);
   "custom/window" = menu "window" "윈도우" [
     (item "최소화 / 복원" minimize)
-    (item "다음 윈도우" (dispatch "window.cycle_next()" "cyclenext"))
+    (item "다음 윈도우" (dispatch "window.cycle_next()"))
     null
     (item "윈도우 닫기" close)
   ];

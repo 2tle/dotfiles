@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   theme = pkgs.runCommand "golden-gate-sddm" { } ''
@@ -19,7 +19,7 @@ let
     cat > "$dir/theme.conf" <<EOF
     [General]
     BackgroundCount=$index
-    Battery=${lib.boolToString config.stringju.waybar.battery.enable}
+    BatteryDevice=${toString config.stringju.batteryDevice}
     EOF
   '';
 in

@@ -5,25 +5,23 @@ let
     inherit pkgs;
     bongocatPackage = config.programs.wayland-bongocat.package;
   };
-  # Hyprland 0.57 only reads Lua. Keep the same settings on the 26.05 hosts.
-  useLua = lib.versionAtLeast config.programs.hyprland.package.version "0.57";
   hyprSettings = {
-    "input:kb_options" = "korean:ralt_hangul";
-    "misc:focus_on_activate" = true;
-    "general:border_size" = 1;
-    "general:gaps_in" = 7;
-    "general:gaps_out" = 14;
-    "general:col.active_border" = "rgba(8aa8ccff)";
-    "general:col.inactive_border" = "rgba(cbd5e1bb)";
-    "decoration:rounding" = 14;
-    "decoration:blur:enabled" = true;
-    "decoration:blur:size" = 6;
-    "decoration:blur:passes" = 3;
-    "decoration:blur:vibrancy" = 0.16;
-    "decoration:shadow:enabled" = true;
-    "decoration:shadow:range" = 12;
-    "decoration:shadow:render_power" = 2;
-    "decoration:shadow:color" = "rgba(202b3a24)";
+    "input.kb_options" = "korean:ralt_hangul";
+    "misc.focus_on_activate" = true;
+    "general.border_size" = 1;
+    "general.gaps_in" = 7;
+    "general.gaps_out" = 14;
+    "general.col.active_border" = "rgba(8aa8ccff)";
+    "general.col.inactive_border" = "rgba(cbd5e1bb)";
+    "decoration.rounding" = 14;
+    "decoration.blur.enabled" = true;
+    "decoration.blur.size" = 6;
+    "decoration.blur.passes" = 3;
+    "decoration.blur.vibrancy" = 0.16;
+    "decoration.shadow.enabled" = true;
+    "decoration.shadow.range" = 12;
+    "decoration.shadow.render_power" = 2;
+    "decoration.shadow.color" = "rgba(202b3a24)";
   };
   launchers = {
     Return = "kitty";
@@ -65,19 +63,8 @@ let
       hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
     end
   '';
-  desktopMinimize = if useLua then pkgs.writeShellScript "desktop-minimize" ''
+  desktopMinimize = pkgs.writeShellScript "desktop-minimize" ''
     exec ${config.programs.hyprland.package}/bin/hyprctl eval ${lib.escapeShellArg minimizeLua}
-  '' else pkgs.writeScript "desktop-minimize" ''
-    #!${pkgs.python3}/bin/python3
-    import json
-    import subprocess
-
-    hyprctl = "${pkgs.hyprland}/bin/hyprctl"
-    clients = json.loads(subprocess.check_output([hyprctl, "clients", "-j"]))
-    if any(client.get("workspace", {}).get("name") == "special:minimized" for client in clients):
-        subprocess.run([hyprctl, "dispatch", "togglespecialworkspace", "minimized"], check=True)
-    else:
-        subprocess.run([hyprctl, "dispatch", "movetoworkspacesilent", "special:minimized"], check=True)
   '';
   desktopVolume = pkgs.writeShellScriptBin "desktop-volume" ''
     set -euo pipefail
@@ -113,8 +100,17 @@ in
     ./waybar-icons.nix
   ];
 
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  nixpkgs.config.allowUnfreePackages = [ "discord" "discord-unwrapped" "google-chrome" ];
+
   # Networking
   networking.networkmanager.enable = true;
+  services.cloudflare-warp = {
+    enable = true;
+    openFirewall = false;
+  };
 
   # Time zone
   time.timeZone = "Asia/Seoul";
@@ -159,6 +155,7 @@ in
   };
 
   # Hyprland
+  services.displayManager.defaultSession = "hyprland-uwsm";
   programs.hyprland = {
     enable = true;
     withUWSM = true;
@@ -189,34 +186,21 @@ in
   environment.etc."xdg/waybar/minimize".source = desktopMinimize;
   environment.etc."xdg/waybar/top-usage".source = waybarTopUsage;
 
-  environment.etc."xdg/hypr/hyprland.${if useLua then "lua" else "conf"}".text =
-    if !useLua then ''
-      ${lib.concatStringsSep "\n" (lib.mapAttrsToList
-        (key: value: "${key} = ${if builtins.isBool value then lib.boolToString value else toString value}")
-        hyprSettings)}
-      ${lib.concatStringsSep "\n" (lib.mapAttrsToList
-        (key: cmd: "bind = SUPER, ${key}, exec, ${cmd}") launchers)}
-      layerrule = blur on, ignore_alpha 0.20, match:namespace ^(waybar|wofi|rofi)$
-      bind = SUPER, Q, killactive,
-      bind = SUPER, M, exec, ${desktopMinimize}
-      exec-once = hyprctl setcursor CozyPaws 32
-    '' else ''
-      hl.config(${lib.generators.toLua {} (lib.mapAttrs'
-        (key: value: lib.nameValuePair (lib.replaceStrings [ ":" ] [ "." ] key) value)
-        hyprSettings)})
-      hl.layer_rule({
-        match = { namespace = "^(waybar|wofi|rofi)$" },
-        blur = true, ignore_alpha = 0.20,
-      })
-      for key, cmd in pairs(${lib.generators.toLua {} launchers}) do
-        hl.bind("SUPER + " .. key, hl.dsp.exec_cmd(cmd))
-      end
-      hl.bind("SUPER + Q", hl.dsp.window.close())
-      hl.bind("SUPER + M", function()
-        ${minimizeLua}
-      end)
-      hl.on("hyprland.start", function() hl.exec_cmd("hyprctl setcursor CozyPaws 32") end)
-    '';
+  environment.etc."xdg/hypr/hyprland.lua".text = ''
+    hl.config(${lib.generators.toLua {} hyprSettings})
+    hl.layer_rule({
+      match = { namespace = "^(waybar|wofi|rofi)$" },
+      blur = true, ignore_alpha = 0.20,
+    })
+    for key, cmd in pairs(${lib.generators.toLua {} launchers}) do
+      hl.bind("SUPER + " .. key, hl.dsp.exec_cmd(cmd))
+    end
+    hl.bind("SUPER + Q", hl.dsp.window.close())
+    hl.bind("SUPER + M", function()
+      ${minimizeLua}
+    end)
+    hl.on("hyprland.start", function() hl.exec_cmd("hyprctl setcursor CozyPaws 32") end)
+  '';
 
   # Keep wallpaper visible behind the terminal without fading the text.
   environment.etc."xdg/kitty/kitty.conf".text = ''
@@ -405,7 +389,7 @@ in
   # NixOS rebuild helper on every host. No automatic cleanup or GC.
   programs.nh = {
     enable = true;
-    flake = lib.mkDefault "/home/stringju/nix/dotfiles";
+    flake = "/home/stringju/dotfiles";
   };
 
   programs.firefox.enable = true;
@@ -446,10 +430,9 @@ in
     playerctl
     networkmanagerapplet
 
-    # Terminal file manager
+    # Terminal tools
+    codex
+    gh
     mc
   ];
-
-  # Keep this at the release used for the first installation.
-  system.stateVersion = lib.mkDefault "26.05";
 }

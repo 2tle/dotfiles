@@ -145,7 +145,7 @@ Rectangle {
 
         Loader {
             id: battery
-            active: config.Battery === "true"
+            active: !!config.BatteryDevice
             anchors.verticalCenter: parent.verticalCenter
             source: "Battery.qml"
             onLoaded: item.refresh()

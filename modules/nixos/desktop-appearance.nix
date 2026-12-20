@@ -2,8 +2,10 @@
 
 let
   menus = import ./waybar-menus.nix { inherit config lib pkgs; };
-  battery = config.stringju.waybar.battery.enable;
-  trayFilter = lib.versionAtLeast pkgs.waybar.version "0.16";
+  battery = config.stringju.batteryDevice != null;
+  icon = name:
+    let url = file: ''url("${config.environment.etc."xdg/waybar/icons/${file}.svg".source}")'';
+    in ''-gtk-scaled(${url name}, ${url "${name}@2x"})'';
 
   # Anchor drop-downs to the bottom of the menu bar, even for clicks at y=0.
   waybar = pkgs.waybar.overrideAttrs (old: {
@@ -19,28 +21,14 @@ let
   });
 in
 {
-  # Enabled only by hosts with a battery (currently the ThinkPad).
-  options.stringju.waybar.battery.enable = lib.mkEnableOption "a Waybar battery percentage";
+  options.stringju.batteryDevice = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = "Battery name under /sys/class/power_supply for Waybar and SDDM.";
+  };
 
   config = {
     environment.systemPackages = [ waybar ];
-    # Older Waybar builds lack tray filtering. Hide only the two indicators
-    # at their source, keeping the NM secret agent and Fcitx input active.
-    programs.dconf = lib.mkIf (!trayFilter) {
-      enable = true;
-      profiles.user.databases = [ {
-        settings."org/gnome/nm-applet".show-applet = false;
-      } ];
-    };
-    # On those builds, only the service below passes the tray-disable flag.
-    environment.etc."xdg/autostart/org.fcitx.Fcitx5.desktop" = lib.mkIf (!trayFilter) {
-      text = ''
-        [Desktop Entry]
-        Type=Application
-        Name=Fcitx 5
-        Hidden=true
-      '';
-    };
     i18n.inputMethod.fcitx5.settings.inputMethod = {
       GroupOrder."0" = "Default";
       "Groups/0" = {
@@ -59,8 +47,7 @@ in
       wantedBy = [ "graphical-session.target" ];
       partOf = [ "graphical-session.target" ];
       after = [ "graphical-session.target" ];
-      serviceConfig.ExecStart = "${config.i18n.inputMethod.package}/bin/fcitx5"
-        + lib.optionalString (!trayFilter) " --disable notificationitem";
+      serviceConfig.ExecStart = "${config.i18n.inputMethod.package}/bin/fcitx5";
     };
 
     environment.etc."xdg/waybar/config".text = builtins.toJSON (menus // {
@@ -80,7 +67,6 @@ in
       tray = {
         icon-size = 16;
         spacing = 13;
-      } // lib.optionalAttrs trayFilter {
         ignore-list = [ "nm-applet" "NetworkManager Applet" "fcitx" "Fcitx" ];
       };
       network = {
@@ -115,6 +101,7 @@ in
       };
     } // lib.optionalAttrs battery {
       battery = {
+        bat = config.stringju.batteryDevice;
         format = "{capacity}%";
         states = { warning = 30; critical = 15; };
         tooltip-format = "배터리 잔량 {capacity}%\n{timeTo}";
@@ -147,38 +134,38 @@ in
       }
       #custom-apple {
         min-width: 37px;
-        background-image: url("/etc/xdg/waybar/icons/apple.svg");
+        background-image: ${icon "apple"};
       }
       #tray { padding: 0 7px; }
-      #pulseaudio { background-image: url("/etc/xdg/waybar/icons/volume.svg"); }
-      #pulseaudio.muted { background-image: url("/etc/xdg/waybar/icons/muted.svg"); }
+      #pulseaudio { background-image: ${icon "volume"}; }
+      #pulseaudio.muted { background-image: ${icon "muted"}; }
       #custom-ime {
         color: white;
         font-weight: 700;
         font-size: 11px;
-        background-image: url("/etc/xdg/waybar/icons/input.svg");
+        background-image: ${icon "input"};
       }
       #custom-ime.offline { opacity: 0.55; }
       #network {
-        background-image: url("/etc/xdg/waybar/icons/wifi.svg");
+        background-image: ${icon "wifi"};
       }
-      #network.ethernet { background-image: url("/etc/xdg/waybar/icons/ethernet.svg"); }
+      #network.ethernet { background-image: ${icon "ethernet"}; }
       #network.disconnected, #network.disabled, #network.linked {
-        background-image: url("/etc/xdg/waybar/icons/offline.svg");
+        background-image: ${icon "offline"};
       }
-      #custom-spotlight { background-image: url("/etc/xdg/waybar/icons/spotlight.svg"); }
-      #custom-control { background-image: url("/etc/xdg/waybar/icons/control.svg"); }
+      #custom-spotlight { background-image: ${icon "spotlight"}; }
+      #custom-control { background-image: ${icon "control"}; }
       #clock { padding: 0 9px 0 8px; }
       ${lib.optionalString battery ''
       #battery {
         font-size: 12px;
         padding: 0 30px 0 6px;
         margin-right: 5px;
-        background-image: url("/etc/xdg/waybar/icons/battery.svg");
+        background-image: ${icon "battery"};
         background-repeat: no-repeat;
         background-position: right center;
       }
-      #battery.charging { background-image: url("/etc/xdg/waybar/icons/battery-charging.svg"); }
+      #battery.charging { background-image: ${icon "battery-charging"}; }
       #battery.warning:not(.charging) { color: #8a5000; }
       #battery.critical:not(.charging) { color: #bb2126; }
       ''}

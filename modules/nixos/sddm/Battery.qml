@@ -1,13 +1,13 @@
 import QtQuick
 
-// Read the ThinkPad's kernel capacity value once per clock tick.
+// Read the configured battery capacity once per clock tick.
 Item {
     width: 27
     height: 13
     visible: capacity.text.trim() !== ""
     function refresh() {
         // A new URL fragment refreshes the same local file without a second timer.
-        capacity.textDocument.source = "file:///sys/class/power_supply/BAT0/capacity#" + Date.now()
+        capacity.textDocument.source = "file:///sys/class/power_supply/" + config.BatteryDevice + "/capacity#" + Date.now()
     }
     TextEdit {
         id: capacity
