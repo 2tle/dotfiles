@@ -1,16 +1,9 @@
-{ config, lib, pkgs, ... }:
+{ lib, pkgs, ... }:
 
-let
-  bongocatFollowFocus = import ../../modules/nixos/bongocat-follow-focus.nix {
-    inherit pkgs;
-    bongocatPackage = config.programs.wayland-bongocat.package;
-  };
-in
 {
   imports = [
     ./hardware-configuration.nix
     ../../modules/nixos/common.nix
-    ../../modules/nixos/desktop-appearance.nix
   ];
 
   networking.hostName = "thinkpad-t14-gen2";
@@ -34,27 +27,11 @@ in
   # External displays keep their automatic settings.
   environment.etc."xdg/hypr/hyprland.conf".text = lib.mkAfter ''
     monitor = eDP-1, preferred, auto, 1
-    input {
-      kb_options = korean:ralt_hangul
-    }
     device {
       name = synps/2-synaptics-touchpad
       sensitivity = 0.6
     }
   '';
-
-  # Map the physical AltGr key to Hangul and let Fcitx5 toggle the input method.
-  # Fcitx5 needs the same XKB option for its own Wayland key translation.
-  i18n.inputMethod.fcitx5.settings.globalOptions = {
-    "Hotkey/TriggerKeys" = {
-      "0" = "Control+space";
-      "1" = "Hangul";
-    };
-    Behavior = {
-      OverrideXkbOption = "True";
-      CustomXkbOption = "korean:ralt_hangul";
-    };
-  };
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
@@ -66,29 +43,6 @@ in
 
   # Install the graphical Orca client; do not start orca-serve.
   programs.orca-ade.desktopEntry = true;
-
-  # Follow the focused window across laptop and external displays instead of
-  # pinning the cat to the display selected at startup.
-  programs.wayland-bongocat = {
-    enable = true;
-    autostart = false;
-    inputDevices = [ ];
-    # The focus-following wrapper detects all keyboards by key capabilities.
-    inputDeviceNames = [ ];
-  };
-  systemd.user.services.wayland-bongocat-follow-focus = {
-    description = "Wayland Bongo Cat Overlay following the focused Hyprland window";
-    wantedBy = [ "graphical-session.target" ];
-    partOf = [ "graphical-session.target" ];
-    after = [ "graphical-session.target" ];
-    serviceConfig = {
-      Type = "exec";
-      ExecStart = bongocatFollowFocus;
-      Restart = "on-failure";
-      RestartSec = 2;
-    };
-  };
-  users.users.stringju.extraGroups = [ "input" ];
 
   # Bootloader
   boot.loader.systemd-boot.enable = true;

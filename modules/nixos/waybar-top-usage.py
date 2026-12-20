@@ -88,9 +88,9 @@ def rows(totals, suffix):
     lines = []
     for name, value in sorted(totals.items(), key=lambda item: item[1], reverse=True)[:7]:
         # Process names can contain Pango markup, so never inject them unescaped.
-        safe_name = html.escape(name[:20])
+        safe_name = html.escape(" ".join(name.split()))
         lines.append(f"{value:>6.1f}{suffix}  {safe_name}")
-    return "\n".join(lines) if lines else "No active processes"
+    return "\n".join(lines) if lines else "실행 중인 프로세스 없음"
 
 
 def cpu_module():
@@ -111,10 +111,11 @@ def cpu_module():
         name = process_name(pid, comm)
         totals[name] = totals.get(name, 0.0) + delta / delta_total * 100
     tooltip = (
-        "<b><span foreground='#e5a567'>CPU</span></b>\n"
+        "<b><span foreground='#e5a567'>CPU 사용률</span></b>\n"
         + bar(percent) + "\n\n"
         + "<span font_family='monospace'>" + rows(totals, "%") + "</span>\n\n"
-        + "Load: " + "  ".join(f"{value:.2f}" for value in os.getloadavg())
+        + "평균 부하 (1분, 5분, 15분)  " + "  ".join(f"{value:.2f}" for value in os.getloadavg())
+        + "\n클릭하면 전체 프로세스를 CPU 사용률 순으로 엽니다"
     )
     return {"text": f"{percent:.0f}%", "tooltip": tooltip}
 
@@ -132,13 +133,14 @@ def memory_module():
         totals[name] = totals.get(name, 0) + rss / 1024**3
     swap_used = info["SwapTotal"] - info["SwapFree"]
     tooltip = (
-        "<b><span foreground='#8bb9dd'>MEMORY</span></b>\n"
+        "<b><span foreground='#8bb9dd'>메모리 사용률</span></b>\n"
+        + f"{used / 1024**3:.1f} / {total / 1024**3:.1f} GiB\n"
         + bar(percent) + "\n\n"
-        + "<span font_family='monospace'>" + rows(totals, "G") + "</span>\n\n"
-        + f"Swap: {swap_used / 1024**3:.1f}G / {info['SwapTotal'] / 1024**3:.1f}G"
-        + "\nRSS includes shared pages"
+        + "<span font_family='monospace'>" + rows(totals, " GiB") + "</span>\n\n"
+        + f"스왑  {swap_used / 1024**3:.1f} / {info['SwapTotal'] / 1024**3:.1f} GiB"
+        + "\n프로세스별 사용량에는 공유 메모리가 포함됩니다\n클릭하면 전체 프로세스를 메모리 사용량 순으로 엽니다"
     )
-    return {"text": f"{used / 1024**3:.1f}G", "tooltip": tooltip}
+    return {"text": f"{used / 1024**3:.1f} GiB", "tooltip": tooltip}
 
 
 if __name__ == "__main__":

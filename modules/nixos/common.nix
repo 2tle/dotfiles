@@ -1,10 +1,36 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
-  wallpaperNames = builtins.filter (name: builtins.match ".*\\.png" name != null) (
-    builtins.attrNames (builtins.readDir ../../background)
-  );
-  wallpaperPaths = builtins.map (name: "${../../background}/${name}") wallpaperNames;
+  bongocatFollowFocus = import ./bongocat-follow-focus.nix {
+    inherit pkgs;
+    bongocatPackage = config.programs.wayland-bongocat.package;
+  };
+  # Hyprland 0.57 only reads Lua. Keep the same settings on the 26.05 hosts.
+  useLua = lib.versionAtLeast config.programs.hyprland.package.version "0.57";
+  hyprSettings = {
+    "input:kb_options" = "korean:ralt_hangul";
+    "misc:focus_on_activate" = true;
+    "general:border_size" = 1;
+    "general:gaps_in" = 7;
+    "general:gaps_out" = 14;
+    "general:col.active_border" = "rgba(8aa8ccff)";
+    "general:col.inactive_border" = "rgba(cbd5e1bb)";
+    "decoration:rounding" = 14;
+    "decoration:blur:enabled" = true;
+    "decoration:blur:size" = 6;
+    "decoration:blur:passes" = 3;
+    "decoration:blur:vibrancy" = 0.16;
+    "decoration:shadow:enabled" = true;
+    "decoration:shadow:range" = 12;
+    "decoration:shadow:render_power" = 2;
+    "decoration:shadow:color" = "rgba(202b3a24)";
+  };
+  launchers = {
+    Return = "kitty";
+    E = "kitty -e mc";
+    D = "/etc/xdg/wofi/app-menu";
+    I = "desktop-settings";
+  };
   cozyPawsCursors = pkgs.runCommand "cozypaws-cursors" { nativeBuildInputs = [ pkgs.unzip ]; } ''
     unzip -q ${../../resources/CozyPaws-Hyprland-Full-PureSVG.zip} -d unpacked
     mkdir -p $out/share/icons
@@ -14,14 +40,14 @@ let
   desktopSettings = pkgs.writeShellScriptBin "desktop-settings" ''
     set -euo pipefail
     choice="$(${pkgs.coreutils}/bin/printf '%s\n' \
-      '네트워크' '소리 및 출력 장치' '디스플레이' '외관' '키보드 · 한글 입력' \
+      '네트워크' '소리 및 출력 장치' '디스플레이' '외관' '키보드 및 한글 입력' \
       | ${pkgs.wofi}/bin/wofi --show dmenu --prompt '환경설정' --width 400 --height 330 --style /etc/xdg/wofi/style.css)" || exit 0
     case "$choice" in
       '네트워크') exec ${pkgs.networkmanagerapplet}/bin/nm-connection-editor ;;
       '소리 및 출력 장치') exec ${pkgs.pavucontrol}/bin/pavucontrol ;;
       '디스플레이') exec ${pkgs.wdisplays}/bin/wdisplays ;;
       '외관') exec ${pkgs.nwg-look}/bin/nwg-look ;;
-      '키보드 · 한글 입력') exec ${pkgs.kdePackages.fcitx5-configtool}/bin/fcitx5-configtool ;;
+      '키보드 및 한글 입력') exec ${config.i18n.inputMethod.package}/bin/fcitx5-configtool ;;
     esac
   '';
   desktopMinimize = pkgs.writeScript "desktop-minimize" ''
@@ -62,26 +88,11 @@ let
     icon = "preferences-system";
     categories = [ "Settings" ];
   };
-  catppuccinLogin = (pkgs.catppuccin-sddm.override {
-    loginBackground = true;
-    clockEnabled = false;
-  }).overrideAttrs (old: {
-    postInstall = (old.postInstall or "") + ''
-      # Pick one of the Nix-store wallpapers each time the SDDM greeter starts.
-      substituteInPlace "$out/share/sddm/themes/catppuccin-mocha-mauve/Main.qml" \
-        --replace-fail 'color: "#1E1E2E"' 'color: "#FFFFFF"' \
-        --replace-fail 'fillMode: Image.PreserveAspectCrop' 'fillMode: Image.PreserveAspectFit' \
-        --replace-fail 'source: config.Background' \
-          'source: ${builtins.toJSON wallpaperPaths}[Math.floor(Math.random() * ${toString (builtins.length wallpaperPaths)})]'
-    '';
-  });
 in
 {
   imports = [
-    ./cloudflare-packages.nix
-    ./performance.nix
-    ./pi.nix
-    ./orca-ade.nix
+    ./desktop-appearance.nix
+    ./sddm.nix
     ./waybar-icons.nix
   ];
 
@@ -115,17 +126,19 @@ in
       waylandFrontend = true;
       addons = with pkgs; [
         fcitx5-hangul
-        fcitx5-gtk
       ];
     };
   };
 
-  # Display manager: rotate the existing wallpapers on each login screen.
-  services.displayManager.sddm = {
-    enable = true;
-    wayland.enable = true;
-    theme = "catppuccin-mocha-mauve";
-    extraPackages = [ catppuccinLogin ];
+  i18n.inputMethod.fcitx5.settings.globalOptions = {
+    "Hotkey/TriggerKeys" = {
+      "0" = "Control+space";
+      "1" = "Hangul";
+    };
+    Behavior = {
+      OverrideXkbOption = "True";
+      CustomXkbOption = "korean:ralt_hangul";
+    };
   };
 
   # Hyprland
@@ -134,47 +147,70 @@ in
     withUWSM = true;
   };
 
-  # Shared executable for the CPU/RAM Waybar modules on both hosts.
+  # Follow the focused window across displays instead of
+  # pinning the cat to the display selected at startup.
+  programs.wayland-bongocat = {
+    enable = true;
+    autostart = false;
+    inputDevices = [ ];
+    # The focus-following wrapper detects all keyboards by key capabilities.
+    inputDeviceNames = [ ];
+  };
+  systemd.user.services.wayland-bongocat-follow-focus = {
+    description = "Wayland Bongo Cat Overlay following the focused Hyprland window";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      Type = "exec";
+      ExecStart = bongocatFollowFocus;
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+  };
+
+  # Process usage for Waybar.
   environment.etc."xdg/waybar/top-usage".source = waybarTopUsage;
 
-  # System-wide Hyprland keybindings
-  environment.etc."xdg/hypr/hyprland.conf".text = ''
-    misc:focus_on_activate = true
+  environment.etc."xdg/hypr/hyprland.${if useLua then "lua" else "conf"}".text =
+    if !useLua then ''
+      ${lib.concatStringsSep "\n" (lib.mapAttrsToList
+        (key: value: "${key} = ${if builtins.isBool value then lib.boolToString value else toString value}")
+        hyprSettings)}
+      ${lib.concatStringsSep "\n" (lib.mapAttrsToList
+        (key: cmd: "bind = SUPER, ${key}, exec, ${cmd}") launchers)}
+      layerrule = blur on, ignore_alpha 0.20, match:namespace ^(waybar|wofi)$
+      bind = SUPER, Q, killactive,
+      bind = SUPER, M, exec, ${desktopMinimize}
+      exec-once = hyprctl setcursor CozyPaws 32
+    '' else ''
+      hl.config(${lib.generators.toLua {} (lib.mapAttrs'
+        (key: value: lib.nameValuePair (lib.replaceStrings [ ":" ] [ "." ] key) value)
+        hyprSettings)})
+      hl.layer_rule({
+        match = { namespace = "^(waybar|wofi)$" },
+        blur = true, ignore_alpha = 0.20,
+      })
+      for key, cmd in pairs(${lib.generators.toLua {} launchers}) do
+        hl.bind("SUPER + " .. key, hl.dsp.exec_cmd(cmd))
+      end
+      hl.bind("SUPER + Q", hl.dsp.window.close())
+      hl.bind("SUPER + M", function()
+        local hidden = hl.get_workspace("special:minimized")
+        if hidden and hidden.windows > 0 then
+          hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
+        else
+          hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
+        end
+      end)
+      hl.on("hyprland.start", function() hl.exec_cmd("hyprctl setcursor CozyPaws 32") end)
+    '';
 
-    # Soft window edges and restrained borders across both desktops.
-    general {
-      border_size = 1
-      gaps_in = 7
-      gaps_out = 14
-      col.active_border = rgba(8aa8ccff)
-      col.inactive_border = rgba(cbd5e1bb)
-    }
-    decoration {
-      rounding = 10
-      shadow {
-        enabled = true
-        range = 12
-        render_power = 2
-        color = rgba(202b3a24)
-      }
-    }
-
-    bind = SUPER, Return, exec, kitty
-    bind = SUPER, E, exec, kitty -e mc
-    bind = SUPER, Q, killactive,
-    bind = SUPER, D, exec, /etc/xdg/wofi/app-menu
-    bind = SUPER, I, exec, desktop-settings
-    # Hide the active window; press again to toggle the hidden-window overlay.
-    bind = SUPER, M, exec, ${desktopMinimize}
-    exec-once = hyprctl setcursor CozyPaws 32
-  '';
-
-  # Match the translucent, cool-white Waybar while keeping the wallpaper visible.
-  # System-wide Kitty default; user config can override it.
+  # Keep wallpaper visible behind the terminal without fading the text.
   environment.etc."xdg/kitty/kitty.conf".text = ''
     foreground #202b3a
     background #f7f8fa
-    background_opacity 0.80
+    background_opacity 0.50
     selection_foreground #173d69
     selection_background #dce9fa
     cursor #173d69
@@ -242,49 +278,83 @@ in
     exec ${pkgs.wofi}/bin/wofi --show drun --style /etc/xdg/wofi/style.css
   '';
 
-  # A consistent launcher style for the app search, settings and volume menus.
-  environment.etc."xdg/wofi/style.css".text = ''
-    * { font-family: "Pretendard JP", "Noto Sans CJK KR", sans-serif; font-size: 14px; }
-    window {
-      background-color: transparent;
-      color: #202b3a;
-      border: none;
+  # One material per control group. Child controls only use state fills.
+  environment.etc."xdg/stringju/controls.css".text = ''
+    @define-color ink #152335;
+    @define-color secondary #33475b;
+    @define-color accent #075db7;
+    @define-color hover rgba(255, 255, 255, 0.55);
+    @define-color selected rgba(30, 117, 224, 0.17);
+
+    * { font-family: "Pretendard JP", "Noto Sans CJK KR", sans-serif; }
+    window#waybar .modules-left, window#waybar .modules-right, #outer-box {
+      color: @ink;
+      background-color: rgba(244, 248, 253, 0.74);
+      background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.02));
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      box-shadow: inset 0 1px rgba(255, 255, 255, 0.52),
+                  inset 0 -1px rgba(30, 51, 78, 0.09),
+                  0 2px 5px rgba(17, 34, 55, 0.14);
     }
-    #outer-box {
-      margin: 0;
-      padding: 14px;
-      background-color: rgba(247, 248, 250, 0.80);
-      border: 1px solid #dce2e9;
-      border-radius: 16px;
-    }
-    #input {
-      margin-bottom: 12px;
-      padding: 10px 14px;
-      background-color: #ffffff;
-      color: #202b3a;
-      border: 1px solid #dce2e9;
-      border-radius: 10px;
-    }
-    #scroll { margin-top: 2px; }
-    #entry {
-      padding: 9px 12px;
-      border-radius: 9px;
-    }
-    #entry:selected { background-color: #dce9fa; color: #173d69; }
-    #text { color: #202b3a; }
-    #text:selected { color: #173d69; }
   '';
 
-  # Printing
-  services.printing.enable = true;
-  hardware.printers.ensurePrinters = [
-    {
-      name = "Samsung-K3300NR";
-      description = "Samsung K3300NR";
-      deviceUri = "ipp://115.145.150.183/ipp/print";
-      model = "everywhere";
+  # App search, settings and volume use the same menu and focus treatment.
+  environment.etc."xdg/wofi/style.css".text = ''
+    @import url("file:///etc/xdg/stringju/controls.css");
+    * { font-size: 14px; }
+    window { background: transparent; color: @ink; border: none; }
+    #outer-box {
+      margin: 8px;
+      padding: 10px;
+      border-radius: 24px;
+      background-color: rgba(245, 248, 253, 0.86);
     }
-  ];
+    #input {
+      margin: 0 0 8px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.60);
+      color: @ink;
+      border: 1px solid rgba(32, 55, 82, 0.12);
+      border-radius: 14px;
+      box-shadow: none;
+    }
+    #input:focus { border-color: rgba(7, 93, 183, 0.55); }
+    #entry {
+      padding: 9px 12px;
+      border-radius: 14px;
+      transition: background-color 140ms ease-out;
+    }
+    #entry:hover { background-color: @hover; }
+    #entry:selected { background-color: @selected; }
+    #text { color: @ink; }
+    #text:selected { color: #083f7a; font-weight: 600; }
+  '';
+
+  # Keep notification text readable over busy wallpaper.
+  environment.etc."xdg/dunst/dunstrc".text = ''
+    [global]
+    font = Pretendard JP 10
+    origin = top-right
+    offset = (14, 12)
+    padding = 14
+    horizontal_padding = 16
+    frame_width = 1
+    corner_radius = 18
+    frame_color = "#ffffffcc"
+
+    [urgency_low]
+    background = "#f4f8fdf2"
+    foreground = "#33475b"
+
+    [urgency_normal]
+    background = "#f4f8fdf2"
+    foreground = "#152335"
+
+    [urgency_critical]
+    background = "#fff6f6fa"
+    frame_color = "#ad3434"
+    foreground = "#8b2222"
+  '';
 
   # File manager support: trash, mounts, thumbnails, etc.
   services.gvfs.enable = true;
@@ -306,6 +376,7 @@ in
     isNormalUser = true;
     description = "stringju";
     extraGroups = [
+      "input" # Bongo Cat reads keyboard events.
       "networkmanager"
       "wheel"
     ];
@@ -314,14 +385,11 @@ in
   # NixOS rebuild helper on every host. No automatic cleanup or GC.
   programs.nh = {
     enable = true;
-    flake = "/home/stringju/nix/dotfiles";
+    flake = lib.mkDefault "/home/stringju/nix/dotfiles";
   };
 
-  # Firefox can remain installed alongside Chrome
   programs.firefox.enable = true;
-
-  # Required for Google Chrome and other unfree packages
-  nixpkgs.config.allowUnfree = true;
+  programs.git.enable = true;
 
   # Korean, emoji, and consistent outlined icons for Waybar.
   fonts.fontconfig.defaultFonts.sansSerif = [ "Pretendard JP" "Noto Sans CJK KR" ];
@@ -335,25 +403,10 @@ in
 
   # System packages shared by machines
   environment.systemPackages = with pkgs; [
-    catppuccinLogin
     cozyPawsCursors
 
-    # Development tools
-    vim
-    wget
-    git
-    gh
-    github-desktop
-    vscode
-    nodejs
-    pnpm
-
-    # Browser and chat (Discord provides a .desktop entry for Wofi's app menu)
-    google-chrome
     discord
-
-    # Fcitx5 configuration GUI
-    kdePackages.fcitx5-configtool
+    google-chrome
 
     # Basic Hyprland desktop utilities
     kitty
@@ -378,5 +431,5 @@ in
   ];
 
   # Keep this at the release used for the first installation.
-  system.stateVersion = "26.05";
+  system.stateVersion = lib.mkDefault "26.05";
 }
